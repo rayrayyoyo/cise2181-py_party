@@ -1,0 +1,4 @@
+category,selected by val,val AUROC,test img AUROC (selected),test img AUROC (baseline),best on test (not used)
+carpet,Color jitter,72.4,99.0,99.0,Baseline
+transistor,H-flip,100.0,99.8,100.0,Baseline
+screw,Baseline,100.0,91.7,91.7,Rotation

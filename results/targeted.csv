@@ -1,0 +1,7 @@
+aug,category,prediction,defect type,baseline,with aug,Δ
+H-flip,transistor,No,misplaced,100.0,100.0,0.0
+Rotation,transistor,No,misplaced,100.0,100.0,0.0
+Random crop,transistor,No,cut_lead,100.0,100.0,0.0
+Color jitter,carpet,?,color,100.0,100.0,0.0
+Gaussian blur,screw,No,thread_top,96.7,96.6,-0.1
+H-flip,screw,?,thread_side,84.9,81.2,-3.7

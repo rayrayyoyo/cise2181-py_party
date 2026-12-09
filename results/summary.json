@@ -1,0 +1,70 @@
+{
+ "image_auroc": {
+  "carpet": {
+   "none": 99.04,
+   "hflip": 98.8,
+   "rotation": 98.88,
+   "crop": 98.92,
+   "color": 99.0,
+   "blur": 98.84
+  },
+  "transistor": {
+   "none": 99.96,
+   "hflip": 99.79,
+   "rotation": 99.96,
+   "crop": 99.96,
+   "color": 99.71,
+   "blur": 99.79
+  },
+  "screw": {
+   "none": 91.66,
+   "hflip": 93.83,
+   "rotation": 95.78,
+   "crop": 94.75,
+   "color": 94.98,
+   "blur": 92.05
+  },
+  "mean": {
+   "none": 96.88,
+   "hflip": 97.47,
+   "rotation": 98.2,
+   "crop": 97.88,
+   "color": 97.89,
+   "blur": 96.89
+  }
+ },
+ "pixel_auroc": {
+  "carpet": {
+   "none": 98.76,
+   "hflip": 98.78,
+   "rotation": 98.75,
+   "crop": 98.78,
+   "color": 98.79,
+   "blur": 98.81
+  },
+  "transistor": {
+   "none": 97.67,
+   "hflip": 97.29,
+   "rotation": 96.98,
+   "crop": 97.5,
+   "color": 97.29,
+   "blur": 97.35
+  },
+  "screw": {
+   "none": 97.02,
+   "hflip": 98.13,
+   "rotation": 98.19,
+   "crop": 97.84,
+   "color": 97.96,
+   "blur": 97.08
+  },
+  "mean": {
+   "none": 97.82,
+   "hflip": 98.07,
+   "rotation": 97.97,
+   "crop": 98.04,
+   "color": 98.01,
+   "blur": 97.75
+  }
+ }
+}
