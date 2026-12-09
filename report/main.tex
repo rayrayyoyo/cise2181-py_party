@@ -1,0 +1,253 @@
+% CISE2181 Midterm Report -- Track B (PatchCore) -- team py_party
+% Compile with XeLaTeX (Overleaf: Menu > Compiler > XeLaTeX) because the author name is in Chinese.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Termes}
+\IfFontExistsTF{Noto Serif CJK TC}{\newfontfamily\cjk{Noto Serif CJK TC}[Language=Chinese Traditional]}{\newfontfamily\cjk{AR PL UMing TW}}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{figures/}{../figures/}}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\input{tables.tex}
+\input{numbers.tex}
+\newcommand{\repourl}{https://github.com/rayrayyoyo/cise2181-py_party}
+
+\begin{document}
+
+\title{When Does an Augmented Normal Image Stay Normal?\\
+A PatchCore Augmentation Study on MVTec AD}
+
+\author{\IEEEauthorblockN{{\cjk 遲睿} (M11417075)}
+\IEEEauthorblockA{Team py\_party (one-person team), CISE2181 Midterm Project, Track B\\
+Dept. of Computer Science and Information Engineering\\
+National Yunlin University of Science and Technology, Yunlin, Taiwan}}
+
+\maketitle
+
+\begin{abstract}
+Memory-bank anomaly detectors such as PatchCore treat every training image as a definition of ``normal''.
+An augmentation therefore helps only if the augmented image is still a plausible normal part; otherwise the defect it imitates is written into the memory bank.
+We test the label-preservation predictions made in our proposal for five augmentations (horizontal flip, rotation, random crop, color jitter and Gaussian blur) on three MVTec AD categories: carpet, transistor and screw.
+A PatchCore re-implementation with a WideResNet-50-2 backbone reaches 99.0, 100.0 and 91.7\% image AUROC.
+Augmentation leaves carpet and transistor unchanged (within 0.3 points) and seems to raise screw by up to \SCREWROTGAIN{} points.
+An equal-memory control shows that this gain comes from the doubled memory bank, not from the augmentation: a baseline with the same bank size reaches 97.0\%, and at equal memory every augmentation lowers screw AUROC, by 1.2 (rotation) to 5.0 points (blur), in the order the proposal predicted.
+Per-defect analysis exposes the clearest harm: with horizontal flips, \emph{thread\_side} detection drops 11.3 points below the equal-memory baseline, because mirrored threads become ``normal''.
+Our leakage-free validation, based on held-out normal images and CutPaste-style synthetic defects, saturates at 100\% for both object categories and cannot rank augmentations, which motivates harder synthetic anomalies for the final project.
+\end{abstract}
+
+\begin{IEEEkeywords}
+anomaly detection, PatchCore, data augmentation, MVTec AD, industrial inspection
+\end{IEEEkeywords}
+
+\section{Introduction}
+In industrial inspection, defective parts are rare and their appearance is not known in advance, so detectors are usually trained on defect-free images only.
+This project follows Track~B of the course: a model is fitted on normal images of the MVTec AD benchmark~\cite{bergmann2019mvtec,bergmann2021mvtec} and has to flag defective test images and localize the defect.
+
+We use PatchCore~\cite{roth2022patchcore}, which stores locally aware patch features of normal images in a memory bank and scores a test patch by the distance to its nearest normal neighbour.
+For such a method, data augmentation is double-edged.
+If an augmented image shows variation that real normal parts have (for example a different screw pose), fewer normal test patches look unfamiliar and false alarms drop.
+If the augmented image looks like a defect (for example a rotated transistor, which resembles the \emph{misplaced} defect), the defect is stored as normal and real defects are missed.
+
+Our proposal predicted, for every augmentation and category, whether the augmented image keeps its ``normal'' label.
+This report tests those predictions. Our contributions are:
+\begin{itemize}
+\item a CPU-only PatchCore implementation and baseline on carpet, transistor and screw (Section~\ref{sec:method});
+\item an augmentation study of five transforms on three categories, analysed per defect type so that targeted harms are visible (Section~\ref{sec:results});
+\item an equal-memory control showing that the apparent screw gains come from a larger memory bank;
+\item a validation protocol that never touches the test set, and an analysis of where it fails.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Feature-embedding methods.}
+SPADE~\cite{cohen2020spade} compares test features with ImageNet features of normal images by $k$-nearest neighbours.
+PaDiM~\cite{defard2021padim} models each patch position with a Gaussian.
+PatchCore~\cite{roth2022patchcore} keeps a patch-level memory bank, reduces it with greedy coreset selection~\cite{sener2018coreset} and is among the strongest methods on MVTec AD.
+Anomalib~\cite{akcay2022anomalib} provides reference implementations of these methods.
+
+\textbf{Synthetic anomalies.}
+CutPaste~\cite{li2021cutpaste} creates training anomalies by cutting a patch from a normal image and pasting it elsewhere.
+We use the same idea only to build a validation set, not to train the model.
+
+\section{Method}\label{sec:method}
+\subsection{Data and Splits}
+We use the official MVTec AD train/test split of the three categories (Table~\ref{tab:data}).
+From the normal training images of each category, 20\% are held out as validation data (random permutation, seed 42); the remaining 80\% build the memory bank.
+All images are resized from their original resolution (1024\,px for these categories) to 256\,px, center-cropped to 224\,px and normalized with ImageNet statistics; screw images are grayscale and are replicated to three channels.
+\begin{table}[t]
+\centering
+\caption{Data used per category (number of images)}\label{tab:data}
+\begin{tabular}{@{}l l rrrr@{}}\toprule
+ & & \multicolumn{2}{c}{Train (normal)} & \multicolumn{2}{c}{Test}\\\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Category & Type & Fit & Val & Good & Defect\\\midrule
+Carpet & texture & 224 & 56 & 28 & 89\\
+Transistor & object & 170 & 43 & 60 & 40\\
+Screw & object & 256 & 64 & 41 & 119\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{PatchCore}
+Features come from an ImageNet-pretrained WideResNet-50-2~\cite{zagoruyko2016wrn}.
+The outputs of \texttt{layer2} ($512\times28\times28$) and \texttt{layer3} ($1024\times14\times14$) are averaged over $3\times3$ neighbourhoods, \texttt{layer3} is upsampled to $28\times28$, and the concatenated 1536-dimensional patch features are average-pooled to 1024 dimensions.
+The memory bank is reduced with greedy $k$-center coreset selection, computed in a 128-dimensional random projection, keeping 1\% of the patches.
+A test patch scores its Euclidean distance to the nearest bank entry; the image score is the maximum patch score, and the $28\times28$ score map is upsampled to 224\,px and smoothed with a Gaussian ($\sigma=4$) for localization.
+
+\subsection{Augmentation Study}
+For each augmentation, the memory bank is built from the original fit images \emph{plus one augmented copy of each}, so every run sees the same real images.
+The transforms and settings are the ones planned in the proposal: horizontal flip ($p=0.5$), rotation ($\pm15^\circ$, reflect padding), random resized crop (scale 0.6--1.0, square), color jitter (brightness and saturation 0.3) and Gaussian blur ($\sigma$ 0.5--2.0, on the 256\,px image).
+All transforms act on the 256\,px image before the center crop, with a fixed seed.
+Fig.~\ref{fig:augs} shows one example per category.
+
+Because the augmented sets have twice as many patches, a 1\% coreset gives them a memory bank twice the size of the baseline bank.
+We therefore also run the baseline with a 2\% coreset, which matches the augmented bank size exactly, and with the 10\% coreset planned in the proposal.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{augmentations.png}
+\caption{One training image per category under each augmentation (224\,px evaluation crop). The flip is forced here for display; during the study it is applied with $p=0.5$.}
+\label{fig:augs}
+\end{figure*}
+
+\subsection{Validation Without Test Leakage}
+The test set is only used for the final numbers.
+To compare settings, each held-out normal image is paired with one CutPaste-style synthetic defect~\cite{li2021cutpaste}: a rectangle covering 2--15\% of the crop (aspect ratio 0.3--3.3) is cut, its brightness and saturation are changed by up to $\pm20\%$, and it is pasted at another position inside the 224\,px crop.
+The validation AUROC separates held-out normals from these synthetic defects, and the decision threshold is the 99th percentile of the held-out normal scores.
+
+\subsection{Metrics and Implementation}
+We report image-level AUROC, pixel-level AUROC, image AUROC per defect type (good test images vs.\ one defect type) and precision, recall and F1 at the validation threshold.
+Everything is written in PyTorch and runs on a 2-thread CPU; the main study takes about 25 minutes.
+Two points differ from the proposal: we wrote our own PatchCore instead of using anomalib because the compute environment had no access to its model downloads, and we used a 1\% coreset instead of 10\% to keep the 18 runs within CPU time. Section~\ref{sec:coreset} measures the cost of that choice.
+
+\section{Results}\label{sec:results}
+\subsection{Baseline}
+The baseline reaches 99.0\% image AUROC on carpet, 100.0\% on transistor and 91.7\% on screw (first row of Table~\ref{tab:main}).
+Screw is clearly the hardest category: its weakest defect types are \emph{thread\_side} (84.9\%) and \emph{manipulated\_front} (87.1\%), both small changes to fine thread or tip geometry that lose detail at 256\,px (Table~\ref{tab:perdefect}).
+At the validation threshold the baseline reaches an F1 of 94.6\% on carpet, 98.7\% on transistor and 71.3\% on screw, where recall is only 56.3\% (Table~\ref{tab:thr}).
+Fig.~\ref{fig:qual} shows anomaly maps of the easiest and hardest defect image per category.
+
+\begin{table}[t]
+\centering
+\caption{Test AUROC (\%) for the baseline and for one augmented copy added to the training set (1\% coreset). Best value per column in bold.}\label{tab:main}
+\setlength{\tabcolsep}{3.6pt}
+\tabmain
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Baseline image AUROC (\%) per defect type}\label{tab:perdefect}
+\tabperdefect
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Baseline at the validation threshold (\%)}\label{tab:thr}
+\tabthr
+\end{table}
+
+\subsection{Augmentation Study}
+Table~\ref{tab:main} and Fig.~\ref{fig:delta} show a clear split.
+On carpet and transistor no augmentation changes image AUROC by more than 0.3 points; both categories are close to the ceiling.
+On screw every augmentation seems to help: rotation by \SCREWROTGAIN{} points, color jitter by 3.3, random crop by 3.1, horizontal flip by 2.2 and blur by only 0.4.
+Pixel AUROC follows the same pattern on screw (up to $+1.2$ points with rotation), while on transistor every augmentation lowers it slightly, most for rotation ($-0.7$) and flip ($-0.4$).
+The next subsection shows that the screw gains are not caused by the augmentations themselves.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{delta_auroc.png}
+\caption{Change in test image AUROC relative to the 1\% baseline; the proposal's prediction (does the augmented image stay normal?) is shown in brackets. These gains are not measured at equal memory; see Table~\ref{tab:eq}.}
+\label{fig:delta}
+\end{figure}
+
+\subsection{Equal-Memory Control}\label{sec:coreset}
+Adding one augmented copy doubles the number of training patches, so with a 1\% coreset the screw bank grows from 2,007 to 4,014 patches.
+Table~\ref{tab:coreset} shows that screw is very sensitive to bank size: the baseline rises from 91.7\% with a 1\% coreset to 97.0\% with 2\%, which is exactly the size of the augmented banks, while carpet and transistor change by at most 0.2 points.
+Measured against this equal-memory baseline (Table~\ref{tab:eq}), no augmentation improves any category by more than 0.1 points.
+Carpet and transistor stay within 0.3 points, and screw loses 1.2 points with rotation, 2.0 with color jitter, 2.3 with random crop, 3.2 with horizontal flip and 5.0 with blur.
+The apparent gains of Table~\ref{tab:main} are therefore an effect of memory size: at a fixed memory budget, an augmented patch is worth less than a real one.
+The order of the losses follows the proposal.
+The two augmentations predicted ``Yes'' for screw (rotation, color jitter) cost least, the two marked ``?'' (crop, flip) cost more, and blur, predicted ``No'', costs most.
+With 10\% the screw baseline reaches 95.6\% image and 98.7\% pixel AUROC; that image AUROC is lower than at 2\% comes from a single seed on 160 test images and needs more seeds to confirm.
+
+\begin{table}[t]
+\centering
+\caption{Baseline image (Img) and pixel (Pix) AUROC (\%) with different coreset sizes. The 2\% bank has the same size as the augmented banks of Table~\ref{tab:main}.}\label{tab:coreset}
+\setlength{\tabcolsep}{3.2pt}
+\tabcoreset
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Equal-memory control: image AUROC of each augmented run minus the 2\% baseline (points). Both use the same number of memory-bank patches.}\label{tab:eq}
+\tabeq
+\end{table}
+
+\subsection{Testing the Predictions Defect by Defect}
+Mean AUROC can hide a targeted harm, so Table~\ref{tab:target} looks at the defect type that each prediction is about, compared with both baselines.
+For transistor, the \emph{misplaced} and \emph{cut\_lead} defects stay at 100\% under flip, rotation and crop.
+The ``No'' predictions are therefore not confirmed at image level; a misplaced or missing transistor is still far from any augmented normal patch.
+The only sign of harm is the small drop in pixel AUROC noted above.
+
+The clearest effect is on screw.
+Horizontal flipping raises screw image AUROC by 2.2 points over the 1\% baseline, yet lowers \emph{thread\_side} from 84.9 to 81.2\%; against the equal-memory baseline (92.6\%) the loss is 11.3 points.
+A mirrored screw has threads that run the other way; once such patches are in the memory bank, side-thread defects look more normal.
+Rotation, which keeps the thread direction, reaches 90.8\% on \emph{thread\_side}, only 1.8 points below the equal-memory baseline.
+Blur, predicted to harm screw threads, lowers \emph{thread\_top} by 2.8 points against the equal-memory baseline and also drops \emph{thread\_side} to 81.2\%.
+On carpet, color jitter does not hide the \emph{color} defects, which stay at 100\%.
+
+\begin{table}[t]
+\centering
+\caption{Image AUROC (\%) on the defect type targeted by each prediction}\label{tab:target}
+\setlength{\tabcolsep}{3.2pt}
+\tabtarget
+\end{table}
+
+\subsection{Can Validation Choose the Augmentation?}
+Table~\ref{tab:val} lists the validation AUROC that would be used to choose an augmentation.
+For transistor and screw it is 100\% for almost every setting: a pasted rectangle on a clean, uniform background is trivial to detect, so validation cannot tell the settings apart and the first tied setting is picked.
+On screw this keeps the baseline, which at equal memory is in fact the best choice, but only because of the tie.
+Only on carpet, where pasted texture blends in, is the validation AUROC informative (69--72\%), and it picks color jitter, which ties the baseline on test.
+
+\begin{table}[t]
+\centering
+\caption{Validation AUROC (\%): held-out normals vs.\ synthetic defects. Last row: test image AUROC of the setting validation would pick.}\label{tab:val}
+\tabval
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{qualitative.png}
+\caption{Baseline anomaly maps. For each category, the left triplet is the highest-scoring defect image and the right triplet the lowest-scoring one (image, ground truth, map).}
+\label{fig:qual}
+\end{figure*}
+
+\section{Discussion}
+\textbf{How good were the predictions?}
+No augmented copy made an image so defect-like that overall AUROC collapsed: carpet and transistor stayed within 0.3 points for every transform, including the transistor transforms predicted ``No''.
+Those ``No'' predictions could not be tested at image level, because \emph{misplaced} and \emph{cut\_lead} stayed at 100\%.
+On screw, the equal-memory comparison ranks the transforms in the predicted order (``Yes'' $<$ ``?'' $<$ ``No'' in cost), and the flip, marked ``?'', hurt exactly the defect type the proposal worried about.
+
+\textbf{Why did screw seem to benefit?}
+Screws lie at arbitrary angles and their defects are small, so a 1\% coreset of 256 images (2,007 patches) does not cover enough normal variation.
+Any way of doubling the bank helps, but real patches help more than augmented ones: augmented patches take coreset slots that real patches would otherwise fill, and some of them (mirrored threads, blurred threads) actively describe defects as normal.
+Without the equal-memory control we would have concluded that rotation improves screw by 4.1 points, while the honest conclusion is that it costs 1.2.
+
+\textbf{Limitations.}
+All numbers come from a single seed and one augmented copy per image, and screw AUROC moves by several points with bank size alone, so differences below about one point should not be over-read.
+Images are reduced to 256\,px, which removes detail from fine thread defects, and the image score is the plain maximum without PatchCore's reweighting; both are likely reasons why our screw baseline stays below published PatchCore results.
+Validation with CutPaste defects is too easy for object categories.
+
+\section{Conclusion and Next Steps}
+On carpet and transistor, PatchCore is already near the ceiling and augmentation does not matter.
+On screw, adding augmented copies seems to raise image AUROC by up to \SCREWROTGAIN{} points, but the same gain is reached, and exceeded, by simply keeping more real patches; at equal memory every augmentation costs 1.2 to 5.0 points, ordered as predicted, and a horizontal flip writes mirrored threads into the memory bank.
+For PatchCore, memory size is the first knob to tune, and augmentation should be judged at a fixed memory budget.
+For the final project we plan to (1) choose the coreset size on validation data and repeat the study with several seeds, (2) replace rectangle pasting with harder synthetic defects so that validation can rank settings, (3) test whether rotation still helps when the bank is large enough, and (4) use a higher input resolution for the fine screw threads.
+Code, results and the notebook are available at \url{\repourl}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

@@ -1,0 +1,82 @@
+\newcommand{\tabmain}{%
+\begin{tabular}{@{}l ccc c ccc@{}}\toprule
+ & \multicolumn{4}{c}{Image AUROC (\%)} & \multicolumn{3}{c}{Pixel AUROC (\%)}\\\cmidrule(lr){2-5}\cmidrule(l){6-8}
+Training set & Carpet & Trans. & Screw & Mean & Carpet & Trans. & Screw\\\midrule
+Baseline & \textbf{99.0} & \textbf{100.0} & 91.7 & 96.9 & 98.8 & \textbf{97.7} & 97.0\\
+\midrule
++ H-flip & 98.8 & 99.8 & 93.8 & 97.5 & 98.8 & 97.3 & 98.1\\
++ Rotation & 98.9 & \textbf{100.0} & \textbf{95.8} & \textbf{98.2} & 98.8 & 97.0 & \textbf{98.2}\\
++ Random crop & 98.9 & \textbf{100.0} & 94.8 & 97.9 & 98.8 & 97.5 & 97.8\\
++ Color jitter & 99.0 & 99.7 & 95.0 & 97.9 & 98.8 & 97.3 & 98.0\\
++ Gaussian blur & 98.8 & 99.8 & 92.0 & 96.9 & \textbf{98.8} & 97.3 & 97.1\\
+\bottomrule\end{tabular}}
+\newcommand{\tabval}{%
+\begin{tabular}{@{}l ccc@{}}\toprule
+Training set & Carpet & Trans. & Screw\\\midrule
+Baseline & 71.7 & 99.9 & \textbf{100.0}\\
++ H-flip & 70.9 & \textbf{100.0} & \textbf{100.0}\\
++ Rotation & 69.2 & \textbf{100.0} & \textbf{100.0}\\
++ Random crop & 69.7 & \textbf{100.0} & \textbf{100.0}\\
++ Color jitter & \textbf{72.4} & 99.9 & \textbf{100.0}\\
++ Gaussian blur & 69.8 & \textbf{100.0} & \textbf{100.0}\\
+\midrule
+Test AUROC of pick & 99.0 & 99.8 & 91.7\\
+\bottomrule\end{tabular}}
+\newcommand{\tabtarget}{%
+\begin{tabular}{@{}l c l rrrr@{}}\toprule
+ & & & \multicolumn{2}{c}{Baseline} & & \\\cmidrule(lr){4-5}
+Setting & Pred. & Defect type & 1\% & 2\% & +Aug. & $\Delta_{2\%}$\\\midrule
+H-flip, trans. & No & misplaced & 100.0 & 100.0 & 100.0 & $+$0.0\\
+Rotation, trans. & No & misplaced & 100.0 & 100.0 & 100.0 & $+$0.0\\
+Random crop, trans. & No & cut\_lead & 100.0 & 100.0 & 100.0 & $+$0.0\\
+Color jitter, carpet & ? & color & 100.0 & 100.0 & 100.0 & $+$0.0\\
+Gaussian blur, screw & No & thread\_top & 96.7 & 99.4 & 96.6 & $-$2.8\\
+H-flip, screw & ? & thread\_side & 84.9 & 92.6 & 81.2 & $-$11.3\\
+\bottomrule\end{tabular}}
+\newcommand{\tabcoreset}{%
+\begin{tabular}{@{}l rr rr rr@{}}\toprule
+ & \multicolumn{2}{c}{1\% coreset} & \multicolumn{2}{c}{2\% coreset} & \multicolumn{2}{c}{10\% coreset}\\\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Category & Img & Pix & Img & Pix & Img & Pix\\\midrule
+Carpet & 99.0 & 98.8 & 99.1 & 98.8 & 98.9 & 98.8\\
+Transistor & 100.0 & 97.7 & 99.9 & 97.8 & 100.0 & 97.7\\
+Screw & 91.7 & 97.0 & 97.0 & 98.1 & 95.6 & 98.7\\
+\midrule
+Bank (screw) & \multicolumn{2}{c}{2007} & \multicolumn{2}{c}{4014} & \multicolumn{2}{c}{20070}\\
+\bottomrule\end{tabular}}
+\newcommand{\tabeq}{%
+\begin{tabular}{@{}l rrr@{}}\toprule
+Training set & Carpet & Trans. & Screw\\\midrule
+Baseline, 2\% coreset & 99.1 & 99.9 & 97.0\\\midrule
++ H-flip (1\%) & $-$0.3 & $-$0.1 & $-$3.2\\
++ Rotation (1\%) & $-$0.2 & $+$0.0 & $-$1.2\\
++ Random crop (1\%) & $-$0.2 & $+$0.0 & $-$2.3\\
++ Color jitter (1\%) & $-$0.1 & $-$0.2 & $-$2.0\\
++ Gaussian blur (1\%) & $-$0.2 & $-$0.1 & $-$5.0\\
+\bottomrule\end{tabular}}
+\newcommand{\tabperdefect}{%
+\begin{tabular}{@{}l l r@{}}\toprule
+Category & Defect type & Image AUROC (\%)\\\midrule
+Carpet & color & 100.0\\
+ & cut & 100.0\\
+ & hole & 99.6\\
+ & metal\_contamination & 97.9\\
+ & thread & 97.7\\
+\midrule
+Transistor & bent\_lead & 99.8\\
+ & cut\_lead & 100.0\\
+ & damaged\_case & 100.0\\
+ & misplaced & 100.0\\
+\midrule
+Screw & manipulated\_front & 87.1\\
+ & scratch\_head & 91.2\\
+ & scratch\_neck & 98.0\\
+ & thread\_side & 84.9\\
+ & thread\_top & 96.7\\
+\bottomrule\end{tabular}}
+\newcommand{\tabthr}{%
+\begin{tabular}{@{}l rrr@{}}\toprule
+Category & Precision & Recall & F1\\\midrule
+Carpet & 90.7 & 98.9 & 94.6\\
+Transistor & 100.0 & 97.5 & 98.7\\
+Screw & 97.1 & 56.3 & 71.3\\
+\bottomrule\end{tabular}}
